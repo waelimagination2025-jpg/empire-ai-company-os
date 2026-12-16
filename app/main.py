@@ -1,9 +1,20 @@
 from pathlib import Path
-from fastapi import FastAPI,HTTPException
-from fastapi.responses import HTMLResponse
+import os,secrets
+from fastapi import FastAPI,HTTPException,Request
+from fastapi.responses import HTMLResponse,JSONResponse
 from app.db import init_db,connect,log
 from app.schemas import CompanyIn,DepartmentIn,AgentIn,TaskIn,ApprovalIn,WorkflowIn
 app=FastAPI(title='EMPIRE AI COMPANY OS',version='0.1.0',description='Controlled multi-company AI workforce MVP')
+@app.middleware("http")
+async def require_owner_token(request:Request,call_next):
+ if request.url.path.startswith("/api/") and request.url.path!="/api/health":
+  configured=os.environ.get("EMPIRE_OS_OWNER_TOKEN","")
+  supplied=request.headers.get("x-owner-token","")
+  if not configured:
+   return JSONResponse(status_code=503,content={"detail":"Owner access is disabled until EMPIRE_OS_OWNER_TOKEN is configured"})
+  if not secrets.compare_digest(supplied,configured):
+   return JSONResponse(status_code=401,content={"detail":"Valid owner token required"})
+ return await call_next(request)
 @app.on_event('startup')
 def startup(): init_db()
 @app.get('/')
